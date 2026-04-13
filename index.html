@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>AI Survey App</title>
+
+  <!-- 📱 Mobile Responsive -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    body {
+      font-family: Arial;
+      padding: 15px;
+    }
+    input, select, button {
+      margin: 5px;
+      padding: 8px;
+      width: 100%;
+      max-width: 400px;
+    }
+    video {
+      width: 100%;
+      max-width: 300px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>🤖 AI Survey Builder</h2>
+
+<input id="aiInput" placeholder="Enter topic (e.g. Detergent)" />
+<button onclick="generateSurvey()">Generate</button>
+
+<hr>
+
+<h3>📋 Edit Questions</h3>
+<ul id="list"></ul>
+
+<hr>
+
+<h3>📝 Survey</h3>
+<div id="form"></div>
+
+<button onclick="submitSurvey()">Submit</button>
+
+<hr>
+
+<button onclick="downloadCSV()">⬇ Download Excel</button>
+
+<script>
+let questions = [];
+let answers = [];
+
+// 📱 Detect Mobile
+const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+// 🤖 AI Generator
+function generateSurvey() {
+  const topic = document.getElementById("aiInput").value;
+
+  if (!topic) {
+    alert("Enter topic");
+    return;
+  }
+
+  questions = [
+    { q: `How would you rate ${topic}?`, type: "mcq", options: ["Excellent","Good","Average","Poor"] },
+    { q: `How often do you use ${topic}?`, type: "mcq", options: ["Daily","Weekly","Rarely"] },
+    { q: `What do you like about ${topic}?`, type: "text" },
+    { q: `What should improve in ${topic}?`, type: "text" }
+  ];
+
+  renderQuestions();
+  startSurvey();
+}
+
+// 📋 Builder
+function renderQuestions() {
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+
+  questions.forEach((q, i) => {
+    const li = document.createElement("li");
+
+    const input = document.createElement("input");
+    input.value = q.q;
+    input.onchange = e => questions[i].q = e.target.value;
+
+    li.appendChild(input);
+    list.appendChild(li);
+  });
+}
+
+// ▶️ Survey
+function startSurvey() {
+  const form = document.getElementById("form");
+  form.innerHTML = "";
+  answers = [];
+
+  questions.forEach((q, i) => {
+    const div = document.createElement("div");
+
+    const label = document.createElement("p");
+    label.innerText = q.q;
+    div.appendChild(label);
+
+    // Mode switch
+    const modeSelect = document.createElement("select");
+    ["text","audio","video"].forEach(m => {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.innerText = m;
+      modeSelect.appendChild(opt);
+    });
+
+    div.appendChild(modeSelect);
+
+    let stream;
+    let currentInput;
+
+    function renderInput(mode) {
+      if (currentInput) div.removeChild(currentInput);
+
+      // TEXT
+      if (mode === "text") {
+        const input = document.createElement("input");
+        input.onchange = e => answers[i] = e.target.value;
+        currentInput = input;
+      }
+
+      // AUDIO
+      if (mode === "audio") {
+        const container = document.createElement("div");
+
+        if (isMobile) {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "audio/*";
+          input.onchange = e => answers[i] = e.target.files[0];
+          container.appendChild(input);
+        } else {
+          const start = document.createElement("button");
+          start.innerText = "Start Audio";
+
+          const stop = document.createElement("button");
+          stop.innerText = "Stop";
+
+          let recorder, chunks=[];
+
+          start.onclick = async () => {
+            stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+            recorder = new MediaRecorder(stream);
+
+            recorder.ondataavailable = e => chunks.push(e.data);
+            recorder.onstop = () => {
+              answers[i] = new Blob(chunks);
+              stream.getTracks().forEach(t=>t.stop());
+            };
+
+            recorder.start();
+          };
+
+          stop.onclick = () => recorder.stop();
+
+          container.appendChild(start);
+          container.appendChild(stop);
+        }
+
+        currentInput = container;
+      }
+
+      // VIDEO
+      if (mode === "video") {
+        const container = document.createElement("div");
+
+        if (isMobile) {
+          // 📱 Upload instead of record
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "video/*";
+          input.capture = "environment";
+          input.onchange = e => answers[i] = e.target.files[0];
+          container.appendChild(input);
+        } else {
+          const video = document.createElement("video");
+          video.autoplay = true;
+
+          const start = document.createElement("button");
+          start.innerText = "Start Camera";
+
+          const record = document.createElement("button");
+          record.innerText = "Record";
+
+          const stop = document.createElement("button");
+          stop.innerText = "Stop";
+
+          const off = document.createElement("button");
+          off.innerText = "Turn Off";
+
+          let recorder, chunks=[];
+
+          start.onclick = async () => {
+            stream = await navigator.mediaDevices.getUserMedia({ video:true });
+            video.srcObject = stream;
+
+            recorder = new MediaRecorder(stream);
+            recorder.ondataavailable = e => chunks.push(e.data);
+            recorder.onstop = () => {
+              answers[i] = new Blob(chunks);
+              stream.getTracks().forEach(t=>t.stop());
+              video.srcObject = null;
+            };
+          };
+
+          record.onclick = () => {
+            chunks = [];
+            recorder.start();
+          };
+
+          stop.onclick = () => recorder.stop();
+
+          off.onclick = () => {
+            if (stream) {
+              stream.getTracks().forEach(t=>t.stop());
+              video.srcObject = null;
+            }
+          };
+
+          container.appendChild(video);
+          container.appendChild(start);
+          container.appendChild(record);
+          container.appendChild(stop);
+          container.appendChild(off);
+        }
+
+        currentInput = container;
+      }
+
+      div.appendChild(currentInput);
+    }
+
+    modeSelect.onchange = e => renderInput(e.target.value);
+    renderInput("text");
+
+    // MCQ
+    if (q.type === "mcq") {
+      q.options.forEach(opt => {
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "q"+i;
+        radio.value = opt;
+        radio.onchange = e => answers[i] = e.target.value;
+
+        div.appendChild(document.createElement("br"));
+        div.appendChild(radio);
+        div.appendChild(document.createTextNode(opt));
+      });
+    }
+
+    form.appendChild(div);
+  });
+}
+
+// Submit
+function submitSurvey() {
+  alert("Submitted!");
+  console.log(answers);
+}
+
+// CSV
+function downloadCSV() {
+  let csv = "Answers\n";
+
+  answers.forEach(a => {
+    csv += (typeof a === "object") ? "[Media]" : (a || "");
+    csv += "\n";
+  });
+
+  const blob = new Blob([csv]);
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "survey.csv";
+  a.click();
+}
+</script>
+
+</body>
+</html>
